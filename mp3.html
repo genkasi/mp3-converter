@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MP3 Converter - Home</title>
+<style>
+body {
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#121212;
+  color:#fff;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:flex-start;
+  min-height:100vh;
+  padding:50px 20px;
+}
+h1 {
+  margin-bottom:30px;
+  font-size:2rem;
+  color:#00bcd4;
+}
+#dropZone {
+  width:300px;
+  padding:40px;
+  border:2px dashed #00bcd4;
+  border-radius:10px;
+  text-align:center;
+  cursor:pointer;
+  transition:0.3s;
+}
+#dropZone.hover {background:rgba(0,188,212,0.1);}
+button {
+  margin-top:20px;
+  padding:12px 25px;
+  border:none;
+  border-radius:8px;
+  background:#00bcd4;
+  color:#000;
+  font-weight:bold;
+  cursor:pointer;
+  transition:0.3s;
+}
+button:hover {background:#0097a7; transform:scale(1.05);}
+#progressContainer {
+  width:80%;
+  height:15px;
+  background:#1e1e1e;
+  border-radius:10px;
+  margin-top:20px;
+  overflow:hidden;
+  display:none;
+}
+#progressBar {
+  height:100%;
+  width:0%;
+  background:#00bcd4;
+  transition:width 0.2s;
+  border-radius:10px;
+}
+#downloadLink {
+  margin-top:20px;
+  display:none;
+  color:#ff4081;
+  font-weight:bold;
+  text-decoration:none;
+}
+</style>
+</head>
+<body>
+
+<h1>MP3 Converter</h1>
+
+<div id="dropZone">Drag & Drop a file here or click</div>
+<input type="file" id="fileInput" accept="audio/*,video/*" style="display:none">
+<button id="convertBtn">Convert to MP3</button>
+
+<div id="progressContainer">
+  <div id="progressBar"></div>
+</div>
+
+<a id="downloadLink">🎵 Download MP3</a>
+
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.11.8/dist/ffmpeg.min.js"></script>
+<script>
+const { createFFmpeg, fetchFile } = FFmpeg;
+const ffmpeg = createFFmpeg({ log:true });
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const convertBtn = document.getElementById('convertBtn');
+const progressContainer = document.getElementById('progressContainer');
+const progressBar = document.getElementById('progressBar');
+const downloadLink = document.getElementById('downloadLink');
+
+let selectedFile = null;
+
+// Drag & Drop
+dropZone.addEventListener('click',()=>fileInput.click());
+dropZone.addEventListener('dragover', e=>{e.preventDefault(); dropZone.classList.add('hover');});
+dropZone.addEventListener('dragleave', ()=>dropZone.classList.remove('hover'));
+dropZone.addEventListener('drop', e=>{
+  e.preventDefault();
+  dropZone.classList.remove('hover');
+  selectedFile = e.dataTransfer.files[0];
+  if(selectedFile) dropZone.innerText = selectedFile.name;
+});
+
+// File input
+fileInput.addEventListener('change', e=>{
+  selectedFile = e.target.files[0];
+  if(selectedFile) dropZone.innerText = selectedFile.name;
+});
+
+// Convert
+convertBtn.addEventListener('click', async ()=>{
+  if(!selectedFile){alert('Please select a file'); return;}
+  progressContainer.style.display='block';
+  progressBar.style.width='0%';
+  downloadLink.style.display='none';
+  if(!ffmpeg.isLoaded()) await ffmpeg.load();
+  try{
+    ffmpeg.FS('writeFile', selectedFile.name, await fetchFile(selectedFile));
+    const mp3Name = selectedFile.name.split('.').slice(0,-1).join('.')+'.mp3';
+    ffmpeg.setProgress(({ratio})=>{progressBar.style.width=(ratio*100).toFixed(2)+'%';});
+    await ffmpeg.run('-i', selectedFile.name, '-vn', '-ar', '44100', '-ac', '2', '-b:a', '192k', mp3Name);
+    const data = ffmpeg.FS('readFile', mp3Name);
+    const url = URL.createObjectURL(new Blob([data.buffer], {type:'audio/mp3'}));
+    downloadLink.href=url;
+    downloadLink.download=mp3Name;
+    downloadLink.style.display='inline-block';
+  }catch(err){alert('Error: '+err.message); console.error(err);}
+});
+</script>
+
+</body>
+</html>
